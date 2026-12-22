@@ -10,7 +10,12 @@ if (!process.env.JWT_SECRET) {
 }
 
 const app = express();
-const origins = (process.env.CLIENT_ORIGIN || "http://localhost:5173,http://localhost:3000").split(",");
+const origins = [
+  ...(process.env.CLIENT_ORIGIN || "http://localhost:5173,http://localhost:3000").split(","),
+  "https://localhost", // Android app (Capacitor)
+  "http://localhost",
+  "capacitor://localhost", // iOS app (Capacitor)
+];
 app.use(cors({ origin: origins }));
 app.use(express.json());
 app.use("/api", routes);
@@ -24,3 +29,5 @@ app.use((err, req, res, next) => {
 await mongoose.connect(process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/school_management");
 const port = process.env.PORT || 5000;
 app.listen(port, () => console.log(`API running on http://localhost:${port}`));
+
+export default app; // needed when deployed on Vercel
