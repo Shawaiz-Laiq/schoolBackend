@@ -153,7 +153,7 @@ r.patch("/admin/parent-logins/:id/password", wrap(async (req, res) => {
 
 // Manager: chuni hui cheezein bhejo. Jo nahi bheji wo purani hi rehti hain.
 r.put("/admin/share", wrap(async (req, res) => {
-  const FIELDS = ["attendance", "examTable", "testTable", "monthlyTest", "exam", "online", "recheckOpen"];
+  const FIELDS = ["attendance", "examTable", "testTable", "monthlyTest", "exam", "online", "recheckOpen", "classTable", "admit"];
   let sent = 0; const missing = [];
   for (const body of req.body.students || []) {
     const who = { name: String(body.name), className: String(body.className) };
