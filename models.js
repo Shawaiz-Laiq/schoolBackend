@@ -65,4 +65,4 @@ export const Recheck = model("Recheck", new Schema({
 }));
 
 // Manager ne jo student ke parent ko bheja
-export const Share = model("Share", new Schema({ name: String, className: String, sentOn: Date, recheckOpen: Boolean, classTable: { type: Array, default: undefined }, admit: Schema.Types.Mixed, progress: Schema.Types.Mixed, attendance: { type: Array, default: undefined }, examTable: { type: Array, default: undefined }, testTable: { type: Array, default: undefined }, monthlyTest: { type: Array, default: undefined }, exam: { type: Array, default: undefined }, online: { type: Array, default: undefined } }));
+export const Share = model("Share", new Schema({ name: String, className: String, sentOn: Date, recheckOpen: Boolean, classTable: { type: Array, default: undefined }, admit: Schema.Types.Mixed, info: Schema.Types.Mixed, progress: Schema.Types.Mixed, attendance: { type: Array, default: undefined }, examTable: { type: Array, default: undefined }, testTable: { type: Array, default: undefined }, monthlyTest: { type: Array, default: undefined }, exam: { type: Array, default: undefined }, online: { type: Array, default: undefined } }));
