@@ -11,7 +11,7 @@ if (!process.env.JWT_SECRET) {
 
 const app = express();
 const origins = [
-  ...(process.env.CLIENT_ORIGIN || "http://localhost:5173,http://localhost:3000").split(","),
+  ...(process.env.CLIENT_ORIGIN || "http://localhost:5173,http://localhost:3000,http://localhost:3001").split(","),
   "https://localhost", // Android app (Capacitor)
   "http://localhost",
   "capacitor://localhost", // iOS app (Capacitor)
