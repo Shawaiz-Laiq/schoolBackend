@@ -171,6 +171,14 @@ r.put("/admin/share", wrap(async (req, res) => {
   res.json({ sent, missing });
 }));
 
+// Manager: har student ke liye abhi kya ON hai (sirf naam, data nahi)
+// Ye "/admin/:collection" se upar rehna zaroori hai
+r.get("/admin/share", wrap(async (req, res) => {
+  const FIELDS = ["attendance", "examTable", "testTable", "monthlyTest", "exam", "online", "recheckOpen", "classTable", "admit", "progress", "info", "photo"];
+  const docs = await M.Share.find().lean();
+  res.json(docs.map((d) => ({ name: d.name, className: d.className, on: FIELDS.filter((f) => d[f]) })));
+}));
+
 // Read records, e.g. GET /api/admin/complaints?by=you  (what parents submitted)
 r.get("/admin/:collection", wrap(async (req, res) => {
   const Model = COLLECTIONS[req.params.collection];
