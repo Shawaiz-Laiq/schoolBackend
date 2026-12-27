@@ -63,3 +63,6 @@ export const Recheck = model("Recheck", new Schema({
   subject: String, reason: String,
   status: { type: String, default: "Pending" },
 }));
+
+// Manager ne jo student ke parent ko bheja
+export const Share = model("Share", new Schema({ name: String, className: String, sentOn: Date, attendance: { type: Array, default: undefined }, timeTable: Schema.Types.Mixed, monthlyTest: { type: Array, default: undefined }, exam: { type: Array, default: undefined }, online: { type: Array, default: undefined } }));

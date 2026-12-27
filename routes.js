@@ -98,6 +98,10 @@ const create = (Model, fields, extra = {}) => wrap(async (req, res) => {
   const doc = await Model.create({ ...pick(req.body, fields), ...extra, student: req.params.studentId });
   res.status(201).json(doc);
 });
+r.get("/share/:studentId", auth, mine, wrap(async (req, res) => {
+  res.json((await M.Share.findOne({ name: req.student.name, className: req.student.className }).lean()) || {});
+}));
+
 r.post("/students/:studentId/leave", auth, mine, create(M.Leave, ["from", "to", "reason"]));
 r.post("/students/:studentId/recheck", auth, mine, create(M.Recheck, ["subject", "reason"]));
 r.post("/students/:studentId/meetings", auth, mine, create(M.Meeting, ["teacher", "date", "time", "reason"]));
@@ -140,6 +144,19 @@ r.patch("/admin/parent-logins/:id/password", wrap(async (req, res) => {
   const parent = await M.Parent.findByIdAndUpdate(req.params.id, { passwordHash: await bcrypt.hash(password, 10) });
   if (!parent) return res.status(404).json({ error: "Parent not found" });
   res.json({ ok: true });
+}));
+
+// Manager: chuni hui cheezein bhejo. Jo nahi bheji wo purani hi rehti hain.
+r.put("/admin/share", wrap(async (req, res) => {
+  let sent = 0; const missing = [];
+  for (const { name, className, attendance, timeTable, monthlyTest, exam, online } of req.body.students || []) {
+    const who = { name: String(name), className: String(className) };
+    if (!(await M.Student.exists(who))) { missing.push(`${who.name} (${who.className})`); continue; }
+    const data = Object.fromEntries(Object.entries({ attendance, timeTable, monthlyTest, exam, online }).filter(([, v]) => v !== undefined));
+    await M.Share.findOneAndUpdate(who, { ...data, sentOn: new Date() }, { upsert: true });
+    sent++;
+  }
+  res.json({ sent, missing });
 }));
 
 // Read records, e.g. GET /api/admin/complaints?by=you  (what parents submitted)

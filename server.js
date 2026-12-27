@@ -17,7 +17,7 @@ const origins = [
   "capacitor://localhost", // iOS app (Capacitor)
 ];
 app.use(cors({ origin: origins }));
-app.use(express.json());
+app.use(express.json({ limit: "4mb" }));
 app.use("/api", routes);
 
 app.use((err, req, res, next) => {
