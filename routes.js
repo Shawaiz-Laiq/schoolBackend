@@ -102,8 +102,13 @@ r.get("/share/:studentId", auth, mine, wrap(async (req, res) => {
   res.json((await M.Share.findOne({ name: req.student.name, className: req.student.className }).lean()) || {});
 }));
 
+const recheckOpen = wrap(async (req, res, next) => {
+  const doc = await M.Share.findOne({ name: req.student.name, className: req.student.className }).lean();
+  if (!doc?.recheckOpen) return res.status(403).json({ error: "Paper rechecking is closed" });
+  next();
+});
 r.post("/students/:studentId/leave", auth, mine, create(M.Leave, ["from", "to", "reason"]));
-r.post("/students/:studentId/recheck", auth, mine, create(M.Recheck, ["subject", "reason"]));
+r.post("/students/:studentId/recheck", auth, mine, recheckOpen, create(M.Recheck, ["subject", "reason"]));
 r.post("/students/:studentId/meetings", auth, mine, create(M.Meeting, ["teacher", "date", "time", "reason"]));
 r.post("/students/:studentId/complaints", auth, mine, create(M.Complaint, ["name", "text"], { by: "you" }));
 
@@ -148,12 +153,15 @@ r.patch("/admin/parent-logins/:id/password", wrap(async (req, res) => {
 
 // Manager: chuni hui cheezein bhejo. Jo nahi bheji wo purani hi rehti hain.
 r.put("/admin/share", wrap(async (req, res) => {
+  const FIELDS = ["attendance", "examTable", "testTable", "monthlyTest", "exam", "online", "recheckOpen"];
   let sent = 0; const missing = [];
-  for (const { name, className, attendance, timeTable, monthlyTest, exam, online } of req.body.students || []) {
-    const who = { name: String(name), className: String(className) };
+  for (const body of req.body.students || []) {
+    const who = { name: String(body.name), className: String(body.className) };
     if (!(await M.Student.exists(who))) { missing.push(`${who.name} (${who.className})`); continue; }
-    const data = Object.fromEntries(Object.entries({ attendance, timeTable, monthlyTest, exam, online }).filter(([, v]) => v !== undefined));
-    await M.Share.findOneAndUpdate(who, { ...data, sentOn: new Date() }, { upsert: true });
+    // null ka matlab: parent app se hata do
+    const set = {}, unset = {};
+    FIELDS.filter((f) => f in body).forEach((f) => (body[f] === null ? (unset[f] = 1) : (set[f] = body[f])));
+    await M.Share.findOneAndUpdate(who, { $set: { ...set, sentOn: new Date() }, $unset: unset }, { upsert: true });
     sent++;
   }
   res.json({ sent, missing });
