@@ -107,6 +107,10 @@ const recheckOpen = wrap(async (req, res, next) => {
   if (!doc?.recheckOpen) return res.status(403).json({ error: "Paper rechecking is closed" });
   next();
 });
+r.get("/leaves/:studentId", auth, mine, wrap(async (req, res) => {
+  res.json(await M.Leave.find({ student: req.student._id }).sort({ _id: -1 }).limit(20));
+}));
+
 r.post("/students/:studentId/leave", auth, mine, create(M.Leave, ["from", "to", "reason"]));
 r.post("/students/:studentId/recheck", auth, mine, recheckOpen, create(M.Recheck, ["subject", "reason"]));
 r.post("/students/:studentId/meetings", auth, mine, create(M.Meeting, ["teacher", "date", "time", "reason"]));
@@ -172,7 +176,9 @@ r.get("/admin/:collection", wrap(async (req, res) => {
   const Model = COLLECTIONS[req.params.collection];
   if (!Model) return res.status(404).json({ error: "Unknown collection" });
   const filter = Object.fromEntries(Object.entries(req.query).filter(([, v]) => typeof v === "string"));
-  res.json(await Model.find(filter).sort({ _id: -1 }).limit(200));
+  const query = Model.find(filter).sort({ _id: -1 }).limit(200);
+  if (req.params.collection === "leaves") query.populate("student", "name className");
+  res.json(await query);
 }));
 
 // Add one record or an array of records, e.g. the whole class attendance for today
