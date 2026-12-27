@@ -128,6 +128,20 @@ r.post("/admin/parents", wrap(async (req, res) => {
   res.status(201).json({ _id: parent._id, loginId: parent.loginId });
 }));
 
+// Manager: parent IDs ki list (password ya hash kabhi nahi bheja jata)
+r.get("/admin/parent-logins", wrap(async (req, res) => {
+  res.json(await M.Parent.find({}, "loginId name phone").sort({ loginId: 1 }));
+}));
+
+// Manager: naya password set karna
+r.patch("/admin/parent-logins/:id/password", wrap(async (req, res) => {
+  const password = String(req.body.password || "");
+  if (password.length < 8) return res.status(400).json({ error: "Password must be at least 8 characters" });
+  const parent = await M.Parent.findByIdAndUpdate(req.params.id, { passwordHash: await bcrypt.hash(password, 10) });
+  if (!parent) return res.status(404).json({ error: "Parent not found" });
+  res.json({ ok: true });
+}));
+
 // Read records, e.g. GET /api/admin/complaints?by=you  (what parents submitted)
 r.get("/admin/:collection", wrap(async (req, res) => {
   const Model = COLLECTIONS[req.params.collection];
