@@ -12,6 +12,23 @@ const fmtLong = (d) => new Date(d).toLocaleDateString("en-GB", { weekday: "short
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
 const PERIODS = [["P1", "8:00"], ["P2", "8:45"], ["P3", "9:30"], ["P4", "10:15"], ["P5", "11:15"], ["P6", "12:00"], ["P7", "12:45"]];
 
+// ---------- Manager aur Reception login ----------
+// Password code me nahi, server ke environment variables me hain
+const staffTries = new Map(); // 5 ghalat koshish, phir 15 minute intezar
+r.post("/staff/login", wrap(async (req, res) => {
+  const role = req.body.role === "reception" ? "RECEPTION" : "MANAGER";
+  const rec = staffTries.get(req.ip) || { n: 0, until: 0 };
+  if (rec.n >= 5 && Date.now() < rec.until) return res.status(429).json({ error: "Too many attempts. Please try again in 15 minutes." });
+  const id = process.env[`${role}_ID`], password = process.env[`${role}_PASSWORD`];
+  if (!id || !password) return res.status(500).json({ error: `${role}_ID and ${role}_PASSWORD are not set on the server.` });
+  if (req.body.id !== id || req.body.password !== password) {
+    staffTries.set(req.ip, { n: rec.n + 1, until: Date.now() + 15 * 60 * 1000 });
+    return res.status(401).json({ error: "Wrong ID or password." });
+  }
+  staffTries.delete(req.ip);
+  res.json({ ok: true });
+}));
+
 // ---------- Login ----------
 // Parents cannot sign up. The school creates their login (see POST /api/admin/parents).
 const attempts = new Map(); // simple protection: 5 wrong tries, then wait 15 minutes
