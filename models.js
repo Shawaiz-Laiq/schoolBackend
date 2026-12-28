@@ -9,7 +9,10 @@ export const Parent = model("Parent", new Schema({
   loginId: { type: String, required: true, unique: true, lowercase: true, trim: true },
   passwordHash: { type: String, required: true, select: false }, // never the plain password
 }));
-export const Student = model("Student", new Schema({ name: String, className: String, parent: ref("Parent") }));
+const student = new Schema({ name: String, className: String, parent: ref("Parent") });
+student.index({ parent: 1 });
+student.index({ name: 1, className: 1 });
+export const Student = model("Student", student);
 export const Teacher = model("Teacher", new Schema({ name: String, subject: String }));
 
 // One record per student per school day (this is what you upload every night)
@@ -22,41 +25,53 @@ attendance.index({ student: 1, date: 1 }, { unique: true });
 export const Attendance = model("Attendance", attendance);
 
 // date = paid date for "Paid", due date for "Unpaid"
-export const Payment = model("Payment", new Schema({
+const PaymentSchema = new Schema({
   student: ref("Student"),
   title: String,
   amount: Number,
   method: { type: String, default: "-" },
   status: { type: String, enum: ["Paid", "Unpaid"], default: "Unpaid" },
   date: Date,
-}));
+});
+PaymentSchema.index({ student: 1, date: -1 });
+export const Payment = model("Payment", PaymentSchema);
 
-export const Timetable = model("Timetable", new Schema({ className: String, day: String, subjects: [String] }));
-export const Exam = model("Exam", new Schema({ className: String, subject: String, date: Date, time: String }));
+const TimetableSchema = new Schema({ className: String, day: String, subjects: [String] });
+TimetableSchema.index({ className: 1 });
+export const Timetable = model("Timetable", TimetableSchema);
+const ExamSchema = new Schema({ className: String, subject: String, date: Date, time: String });
+ExamSchema.index({ className: 1, date: 1 });
+export const Exam = model("Exam", ExamSchema);
 
-export const Complaint = model("Complaint", new Schema({
+const ComplaintSchema = new Schema({
   student: ref("Student"),
   by: { type: String, enum: ["teacher", "you"], default: "you" },
   name: String, // teacher name
   text: { type: String, required: true },
   date: { type: Date, default: Date.now },
   status: { type: String, default: "Sent" },
-}));
+});
+ComplaintSchema.index({ student: 1, date: -1 });
+export const Complaint = model("Complaint", ComplaintSchema);
 
-export const Meeting = model("Meeting", new Schema({
+const MeetingSchema = new Schema({
   student: ref("Student"),
   teacher: String,
   date: String, // YYYY-MM-DD
   time: String,
   reason: String,
   status: { type: String, default: "Requested" },
-}));
+});
+MeetingSchema.index({ student: 1, date: -1 });
+export const Meeting = model("Meeting", MeetingSchema);
 
-export const Leave = model("Leave", new Schema({
+const LeaveSchema = new Schema({
   student: ref("Student"),
   from: Date, to: Date, reason: String,
   status: { type: String, default: "Pending" },
-}));
+});
+LeaveSchema.index({ student: 1 });
+export const Leave = model("Leave", LeaveSchema);
 
 export const Recheck = model("Recheck", new Schema({
   student: ref("Student"),
@@ -65,4 +80,6 @@ export const Recheck = model("Recheck", new Schema({
 }));
 
 // Manager ne jo student ke parent ko bheja
-export const Share = model("Share", new Schema({ name: String, className: String, sentOn: Date, recheckOpen: Boolean, classTable: { type: Array, default: undefined }, admit: Schema.Types.Mixed, info: Schema.Types.Mixed, photo: String, progress: Schema.Types.Mixed, attendance: { type: Array, default: undefined }, examTable: { type: Array, default: undefined }, testTable: { type: Array, default: undefined }, monthlyTest: { type: Array, default: undefined }, exam: { type: Array, default: undefined }, online: { type: Array, default: undefined } }));
+const ShareSchema = new Schema({ name: String, className: String, sentOn: Date, recheckOpen: Boolean, classTable: { type: Array, default: undefined }, admit: Schema.Types.Mixed, info: Schema.Types.Mixed, photo: String, progress: Schema.Types.Mixed, attendance: { type: Array, default: undefined }, examTable: { type: Array, default: undefined }, testTable: { type: Array, default: undefined }, monthlyTest: { type: Array, default: undefined }, exam: { type: Array, default: undefined }, online: { type: Array, default: undefined } });
+ShareSchema.index({ name: 1, className: 1 });
+export const Share = model("Share", ShareSchema);

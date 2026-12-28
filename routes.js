@@ -32,9 +32,11 @@ r.post("/auth/login", wrap(async (req, res) => {
   }
   attempts.delete(key);
 
-  const students = await M.Student.find({ parent: parent._id }).select("name className");
+  const students = await M.Student.find({ parent: parent._id }).select("name className parent");
+  // Dashboard login ke saath hi bhej do, taake app ko dobara request na karni pare
+  const dashboard = students[0] ? await buildDashboard(students[0]).catch((e) => (console.error(e), null)) : null;
   const token = jwt.sign({ id: parent._id }, process.env.JWT_SECRET, { expiresIn: "12h" });
-  res.json({ token, parent: parent.name, students });
+  res.json({ token, parent: parent.name, students: students.map((s) => ({ _id: s._id, name: s.name, className: s.className })), dashboard });
 }));
 
 // Every parent route needs a valid token ...
@@ -58,11 +60,11 @@ const mine = async (req, res, next) => {
 };
 
 // ---------- Parent app: everything the dashboard needs in one call ----------
-r.get("/dashboard/:studentId", auth, mine, wrap(async (req, res) => {
-  const student = await req.student.populate("parent");
+async function buildDashboard(student) {
   const sid = student._id;
 
-  const [att, payments, timetable, exams, teachers, complaints, meetings] = await Promise.all([
+  const [parent, att, payments, timetable, exams, teachers, complaints, meetings, share, leaves] = await Promise.all([
+    M.Parent.findById(student.parent, "name").lean(),
     M.Attendance.aggregate([{ $match: { student: sid } }, { $group: { _id: "$status", n: { $sum: 1 } } }]),
     M.Payment.find({ student: sid }).sort({ date: -1 }),
     M.Timetable.find({ className: student.className }),
@@ -70,13 +72,17 @@ r.get("/dashboard/:studentId", auth, mine, wrap(async (req, res) => {
     M.Teacher.find().sort({ name: 1 }),
     M.Complaint.find({ student: sid }).sort({ date: -1 }),
     M.Meeting.find({ student: sid }).sort({ date: -1 }),
+    M.Share.findOne({ name: student.name, className: student.className }).lean(),
+    M.Leave.find({ student: sid }).sort({ _id: -1 }).limit(20).lean(),
   ]);
 
   const count = (s) => att.find((a) => a._id === s)?.n || 0;
   const nextDue = payments.filter((p) => p.status === "Unpaid").sort((a, b) => a.date - b.date)[0];
 
-  res.json({
-    parent: student.parent.name,
+  return {
+    share: share || {},
+    leaves,
+    parent: parent?.name,
     student: { name: student.name, className: student.className },
     attendance: { present: count("present"), absent: count("absent"), leave: count("leave") },
     fee: nextDue
@@ -90,7 +96,11 @@ r.get("/dashboard/:studentId", auth, mine, wrap(async (req, res) => {
     complaints: complaints.map((c) => ({ _id: c._id, by: c.by, name: c.name, date: fmt(c.date), text: c.text, status: c.status })),
     payments: payments.map((p) => ({ _id: p._id, date: fmt(p.date), title: p.title, method: p.method, amount: p.amount, status: p.status })),
     meetings: meetings.map((m) => ({ _id: m._id, teacher: m.teacher, date: m.date, time: m.time, status: m.status })),
-  });
+  };
+}
+
+r.get("/dashboard/:studentId", auth, mine, wrap(async (req, res) => {
+  res.json(await buildDashboard(req.student));
 }));
 
 // ---------- Parent app: forms ----------
@@ -158,24 +168,30 @@ r.patch("/admin/parent-logins/:id/password", wrap(async (req, res) => {
 // Manager: chuni hui cheezein bhejo. Jo nahi bheji wo purani hi rehti hain.
 r.put("/admin/share", wrap(async (req, res) => {
   const FIELDS = ["attendance", "examTable", "testTable", "monthlyTest", "exam", "online", "recheckOpen", "classTable", "admit", "progress", "info", "photo"];
-  let sent = 0; const missing = [];
-  for (const body of req.body.students || []) {
-    const who = { name: String(body.name), className: String(body.className) };
-    if (!(await M.Student.exists(who))) { missing.push(`${who.name} (${who.className})`); continue; }
+  const missing = [], ops = [];
+  const list = (req.body.students || []).map((body) => ({ body, who: { name: String(body.name), className: String(body.className) } }));
+  // Saare students ek hi query me check karo
+  const found = list.length ? await M.Student.find({ name: { $in: list.map((x) => x.who.name) } }, "name className").lean() : [];
+  const have = new Set(found.map((s) => JSON.stringify([s.name, s.className])));
+  for (const { body, who } of list) {
+    if (!have.has(JSON.stringify([who.name, who.className]))) { missing.push(`${who.name} (${who.className})`); continue; }
     // null ka matlab: parent app se hata do
     const set = {}, unset = {};
     FIELDS.filter((f) => f in body).forEach((f) => (body[f] === null ? (unset[f] = 1) : (set[f] = body[f])));
-    await M.Share.findOneAndUpdate(who, { $set: { ...set, sentOn: new Date() }, $unset: unset }, { upsert: true });
-    sent++;
+    const update = { $set: { ...set, sentOn: new Date() } };
+    if (Object.keys(unset).length) update.$unset = unset;
+    ops.push({ updateOne: { filter: who, update, upsert: true } });
   }
-  res.json({ sent, missing });
+  if (ops.length) await M.Share.bulkWrite(ops); // sab ek saath save
+  res.json({ sent: ops.length, missing });
 }));
 
 // Manager: har student ke liye abhi kya ON hai (sirf naam, data nahi)
 // Ye "/admin/:collection" se upar rehna zaroori hai
 r.get("/admin/share", wrap(async (req, res) => {
   const FIELDS = ["attendance", "examTable", "testTable", "monthlyTest", "exam", "online", "recheckOpen", "classTable", "admit", "progress", "info", "photo"];
-  const docs = await M.Share.find().lean();
+  // Bara data (photo, attendance) download kiye baghair sirf ON/OFF nikalo
+  const docs = await M.Share.aggregate([{ $project: { name: 1, className: 1, ...Object.fromEntries(FIELDS.map((f) => [f, { $and: [`$${f}`] }])) } }]);
   res.json(docs.map((d) => ({ name: d.name, className: d.className, on: FIELDS.filter((f) => d[f]) })));
 }));
 

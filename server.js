@@ -18,6 +18,20 @@ const origins = [
 ];
 app.use(cors({ origin: origins }));
 app.use(express.json({ limit: "4mb" }));
+// Har request ka time logs me (Vercel > Logs)
+app.use((req, res, next) => {
+  const start = Date.now();
+  res.on("finish", () => console.log(`${req.method} ${req.path} ${res.statusCode} ${Date.now() - start}ms`));
+  next();
+});
+// Server ko jagaye rakhne aur database ka time check karne ke liye
+app.get("/api/health", async (req, res, next) => {
+  try {
+    const start = Date.now();
+    await mongoose.connection.db.admin().ping();
+    res.json({ ok: true, dbMs: Date.now() - start });
+  } catch (e) { next(e); }
+});
 app.use("/api", routes);
 
 app.use((err, req, res, next) => {
