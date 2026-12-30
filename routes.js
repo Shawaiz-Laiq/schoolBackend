@@ -189,6 +189,12 @@ r.get("/share/:studentId", auth, mine, wrap(async (req, res) => {
   res.json((await M.Share.findOne(shareOf(req.student)).lean()) || {});
 }));
 
+// App har 5 second me sirf ye poochti hai ke Manager ne kuch naya bheja ya nahi (halki request)
+r.get("/version/:studentId", auth, mine, wrap(async (req, res) => {
+  const doc = await M.Share.findOne(shareOf(req.student), "sentOn").lean();
+  res.json({ sentOn: doc?.sentOn || null });
+}));
+
 const recheckOpen = wrap(async (req, res, next) => {
   const doc = await M.Share.findOne(shareOf(req.student)).lean();
   if (!doc?.recheckOpen) return res.status(403).json({ error: "Paper rechecking is closed" });
