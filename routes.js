@@ -87,45 +87,50 @@ const seen = (away) => wrap(async (req, res) => {
 r.post("/ping", auth, seen(false));
 r.post("/offline", auth, seen(true));
 r.post("/requests/details", auth, wrap(async (req, res) => {
-  const changes = {};
-  for (const k of ["parentName", "motherName", "studentName", "address", "phone", "email", "other"]) {
-    const v = clean(req.body[k], 300);
-    if (v) changes[k] = v;
-  }
-  if (!Object.keys(changes).length) return res.status(400).json({ error: "Write at least one change." });
-  if (changes.email && !isEmail(changes.email)) return res.status(400).json({ error: "Enter a valid email." });
+  const target = req.body.target === "student" ? "student" : "parent";
+  const email = clean(req.body.email).toLowerCase();
+  const changes = (Array.isArray(req.body.changes) ? req.body.changes : []).slice(0, 10)
+    .map((c) => ({ field: clean(c?.field, 40), old: clean(c?.old, 300), new: clean(c?.new, 300) }))
+    .filter((c) => c.field && c.new);
+  if (!changes.length) return res.status(400).json({ error: "Write the new value." });
+  if (!isEmail(email)) return res.status(400).json({ error: "Enter a valid email." });
   if (await M.AccountRequest.exists({ type: "details", parent: req.parentId, status: "Pending" })) return res.status(409).json({ error: "Your last request is still waiting for the manager." });
 
   const parent = await M.Parent.findById(req.parentId).lean();
   if (!parent) return res.status(404).json({ error: "Parent not found" });
   const kids = await M.Student.find({ parent: parent._id }, "name className").lean();
+  const chosen = target === "student" ? kids.filter((k) => String(k._id) === req.body.studentId) : kids;
+  if (!chosen.length) return res.status(400).json({ error: "Choose a student." });
   await M.AccountRequest.create({
-    type: "details", parent: parent._id, pid: parent.loginId, parentName: parent.name,
-    students: kids.map((k) => `${k.name} (${k.className})`).join(", "),
-    email: changes.email || parent.email, changes,
+    type: "details", target, changes, email,
+    parent: parent._id, pid: parent.loginId, parentName: parent.name,
+    students: chosen.map((k) => `${k.name} (${k.className})`).join(", "),
   });
   res.status(201).json({ ok: true });
 }));
-
 // ---------- Password reset aur details change ki request ----------
 const clean = (v, max = 100) => String(v || "").trim().slice(0, max);
 const isEmail = (v) => /^\S+@\S+\.\S+$/.test(v);
 const resetTries = new Map(); // aik IP se ghante me 3 requests
 
 r.post("/requests/reset", wrap(async (req, res) => {
-  const parentName = clean(req.body.parentName), students = clean(req.body.students, 300);
-  const email = clean(req.body.email).toLowerCase(), pid = clean(req.body.pid, 20).toLowerCase();
-  const password = String(req.body.password || "");
-  if (!parentName || !students || !isEmail(email)) return res.status(400).json({ error: "Name, student name and a valid email are required." });
-  if (password.length < 8) return res.status(400).json({ error: "Password must be at least 8 characters." });
+  const cnic = String(req.body.cnic || "").replace(/\D/g, "");
+  const email = clean(req.body.email).toLowerCase(), password = String(req.body.password || "");
+  if (cnic.length !== 13) return res.status(400).json({ error: "Enter your 13 digit CNIC number." });
+  if (!isEmail(email)) return res.status(400).json({ error: "Enter a valid email." });
+  if (password && password.length < 8) return res.status(400).json({ error: "Password must be at least 8 characters." });
 
   const now = Date.now(), rec = resetTries.get(req.ip);
   const t = rec && rec.until > now ? rec : { n: 0, until: now + 60 * 60 * 1000 };
   if (t.n >= 3) return res.status(429).json({ error: "Too many requests. Please try again later." });
   resetTries.set(req.ip, { ...t, n: t.n + 1 });
 
-  if (await M.AccountRequest.exists({ type: "password", email, status: "Pending" })) return res.status(409).json({ error: "Your request is already with the manager." });
-  await M.AccountRequest.create({ type: "password", parentName, students, email, pid, passwordHash: await bcrypt.hash(password, 10) });
+  if (await M.AccountRequest.exists({ type: "password", cnic, status: "Pending" })) return res.status(409).json({ error: "Your request is already with the manager." });
+  await M.AccountRequest.create({
+    type: "password", cnic, email,
+    parentName: clean(req.body.parentName), students: clean(req.body.students, 300), pid: clean(req.body.pid, 20).toLowerCase(),
+    passwordHash: password ? await bcrypt.hash(password, 10) : undefined,
+  });
   res.status(201).json({ ok: true });
 }));
 
