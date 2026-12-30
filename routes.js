@@ -86,6 +86,48 @@ const seen = (away) => wrap(async (req, res) => {
 });
 r.post("/ping", auth, seen(false));
 r.post("/offline", auth, seen(true));
+r.post("/requests/details", auth, wrap(async (req, res) => {
+  const changes = {};
+  for (const k of ["parentName", "motherName", "studentName", "address", "phone", "email", "other"]) {
+    const v = clean(req.body[k], 300);
+    if (v) changes[k] = v;
+  }
+  if (!Object.keys(changes).length) return res.status(400).json({ error: "Write at least one change." });
+  if (changes.email && !isEmail(changes.email)) return res.status(400).json({ error: "Enter a valid email." });
+  if (await M.AccountRequest.exists({ type: "details", parent: req.parentId, status: "Pending" })) return res.status(409).json({ error: "Your last request is still waiting for the manager." });
+
+  const parent = await M.Parent.findById(req.parentId).lean();
+  if (!parent) return res.status(404).json({ error: "Parent not found" });
+  const kids = await M.Student.find({ parent: parent._id }, "name className").lean();
+  await M.AccountRequest.create({
+    type: "details", parent: parent._id, pid: parent.loginId, parentName: parent.name,
+    students: kids.map((k) => `${k.name} (${k.className})`).join(", "),
+    email: changes.email || parent.email, changes,
+  });
+  res.status(201).json({ ok: true });
+}));
+
+// ---------- Password reset aur details change ki request ----------
+const clean = (v, max = 100) => String(v || "").trim().slice(0, max);
+const isEmail = (v) => /^\S+@\S+\.\S+$/.test(v);
+const resetTries = new Map(); // aik IP se ghante me 3 requests
+
+r.post("/requests/reset", wrap(async (req, res) => {
+  const parentName = clean(req.body.parentName), students = clean(req.body.students, 300);
+  const email = clean(req.body.email).toLowerCase(), pid = clean(req.body.pid, 20).toLowerCase();
+  const password = String(req.body.password || "");
+  if (!parentName || !students || !isEmail(email)) return res.status(400).json({ error: "Name, student name and a valid email are required." });
+  if (password.length < 8) return res.status(400).json({ error: "Password must be at least 8 characters." });
+
+  const now = Date.now(), rec = resetTries.get(req.ip);
+  const t = rec && rec.until > now ? rec : { n: 0, until: now + 60 * 60 * 1000 };
+  if (t.n >= 3) return res.status(429).json({ error: "Too many requests. Please try again later." });
+  resetTries.set(req.ip, { ...t, n: t.n + 1 });
+
+  if (await M.AccountRequest.exists({ type: "password", email, status: "Pending" })) return res.status(409).json({ error: "Your request is already with the manager." });
+  await M.AccountRequest.create({ type: "password", parentName, students, email, pid, passwordHash: await bcrypt.hash(password, 10) });
+  res.status(201).json({ ok: true });
+}));
 
 // ---------- Parent app: everything the dashboard needs in one call ----------
 async function buildDashboard(student) {
